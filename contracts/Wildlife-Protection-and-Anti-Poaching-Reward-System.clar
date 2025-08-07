@@ -7,10 +7,14 @@
 (define-constant ERR_ANIMAL_NOT_FOUND (err u105))
 (define-constant ERR_ALREADY_CLAIMED (err u106))
 (define-constant ERR_INVALID_LOCATION (err u107))
+(define-constant ERR_ALERT_NOT_FOUND (err u108))
+(define-constant ERR_ALERT_EXPIRED (err u109))
+(define-constant ERR_ALREADY_ACKNOWLEDGED (err u110))
 
 (define-data-var incident-counter uint u0)
 (define-data-var animal-counter uint u0)
 (define-data-var bounty-pool uint u0)
+(define-data-var alert-counter uint u0)
 
 (define-map incidents 
     uint 
@@ -65,6 +69,29 @@
     {
         total-donated: uint,
         incident-count: uint
+    }
+)
+
+(define-map emergency-alerts 
+    uint 
+    {
+        ranger: principal,
+        latitude: int,
+        longitude: int,
+        severity: uint,
+        alert-type: (string-ascii 50),
+        description: (string-ascii 500),
+        timestamp: uint,
+        expiry-block: uint,
+        active: bool
+    }
+)
+
+(define-map alert-acknowledgments 
+    {alert-id: uint, ranger: principal} 
+    {
+        acknowledged: bool,
+        response-time: uint
     }
 )
 
@@ -240,6 +267,66 @@
     )
 )
 
+(define-public (create-emergency-alert (lat int) (lon int) (severity uint) (alert-type (string-ascii 50)) (description (string-ascii 500)) (expiry-hours uint))
+    (let ((alert-id (+ (var-get alert-counter) u1))
+          (expiry-block (+ stacks-block-height (* expiry-hours u144))))
+        (begin
+            (asserts! (is-ranger-verified tx-sender) ERR_UNAUTHORIZED)
+            (asserts! (and (>= lat -90000000) (<= lat 90000000)) ERR_INVALID_LOCATION)
+            (asserts! (and (>= lon -180000000) (<= lon 180000000)) ERR_INVALID_LOCATION)
+            (asserts! (and (>= severity u1) (<= severity u4)) ERR_INVALID_INCIDENT)
+            (asserts! (> (len alert-type) u0) ERR_INVALID_INCIDENT)
+            (asserts! (> (len description) u0) ERR_INVALID_INCIDENT)
+            (asserts! (and (>= expiry-hours u1) (<= expiry-hours u72)) ERR_INVALID_INCIDENT)
+            (map-set emergency-alerts alert-id {
+                ranger: tx-sender,
+                latitude: lat,
+                longitude: lon,
+                severity: severity,
+                alert-type: alert-type,
+                description: description,
+                timestamp: stacks-block-height,
+                expiry-block: expiry-block,
+                active: true
+            })
+            (var-set alert-counter alert-id)
+            (ok alert-id)
+        )
+    )
+)
+
+(define-public (acknowledge-alert (alert-id uint))
+    (match (map-get? emergency-alerts alert-id)
+        alert-data (begin
+            (asserts! (is-ranger-verified tx-sender) ERR_UNAUTHORIZED)
+            (asserts! (get active alert-data) ERR_ALERT_EXPIRED)
+            (asserts! (<= stacks-block-height (get expiry-block alert-data)) ERR_ALERT_EXPIRED)
+            (match (map-get? alert-acknowledgments {alert-id: alert-id, ranger: tx-sender})
+                existing-ack ERR_ALREADY_ACKNOWLEDGED
+                (begin
+                    (map-set alert-acknowledgments {alert-id: alert-id, ranger: tx-sender} {
+                        acknowledged: true,
+                        response-time: (- stacks-block-height (get timestamp alert-data))
+                    })
+                    (ok true)
+                )
+            )
+        )
+        ERR_ALERT_NOT_FOUND
+    )
+)
+
+(define-public (deactivate-alert (alert-id uint))
+    (match (map-get? emergency-alerts alert-id)
+        alert-data (begin
+            (asserts! (or (is-eq tx-sender (get ranger alert-data)) (is-eq tx-sender CONTRACT_OWNER)) ERR_UNAUTHORIZED)
+            (map-set emergency-alerts alert-id (merge alert-data { active: false }))
+            (ok true)
+        )
+        ERR_ALERT_NOT_FOUND
+    )
+)
+
 (define-private (update-ranger-stats (ranger principal))
     (match (map-get? rangers ranger)
         ranger-data (begin
@@ -286,4 +373,26 @@
 
 (define-read-only (get-donation-stats (donor principal))
     (map-get? donations donor)
+)
+
+(define-read-only (get-emergency-alert (alert-id uint))
+    (map-get? emergency-alerts alert-id)
+)
+
+(define-read-only (get-alert-acknowledgment (alert-id uint) (ranger principal))
+    (map-get? alert-acknowledgments {alert-id: alert-id, ranger: ranger})
+)
+
+(define-read-only (get-total-alerts)
+    (var-get alert-counter)
+)
+
+(define-read-only (is-alert-active (alert-id uint))
+    (match (map-get? emergency-alerts alert-id)
+        alert-data (and 
+            (get active alert-data)
+            (<= stacks-block-height (get expiry-block alert-data))
+        )
+        false
+    )
 )
