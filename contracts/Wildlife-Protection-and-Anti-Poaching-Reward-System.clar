@@ -10,11 +10,13 @@
 (define-constant ERR_ALERT_NOT_FOUND (err u108))
 (define-constant ERR_ALERT_EXPIRED (err u109))
 (define-constant ERR_ALREADY_ACKNOWLEDGED (err u110))
+(define-constant ERR_ALREADY_VOTED (err u111))
 
 (define-data-var incident-counter uint u0)
 (define-data-var animal-counter uint u0)
 (define-data-var bounty-pool uint u0)
 (define-data-var alert-counter uint u0)
+(define-data-var vote-threshold uint u3)
 
 (define-map incidents 
     uint 
@@ -87,11 +89,27 @@
     }
 )
 
-(define-map alert-acknowledgments 
-    {alert-id: uint, ranger: principal} 
+(define-map alert-acknowledgments
+    {alert-id: uint, ranger: principal}
     {
         acknowledged: bool,
         response-time: uint
+    }
+)
+
+(define-map incident-votes
+    {incident-id: uint, ranger: principal}
+    {
+        vote: bool,
+        timestamp: uint
+    }
+)
+
+(define-map incident-vote-counts
+    uint
+    {
+        positive-votes: uint,
+        total-votes: uint
     }
 )
 
@@ -389,10 +407,56 @@
 
 (define-read-only (is-alert-active (alert-id uint))
     (match (map-get? emergency-alerts alert-id)
-        alert-data (and 
+        alert-data (and
             (get active alert-data)
             (<= stacks-block-height (get expiry-block alert-data))
         )
         false
+    )
+)
+
+(define-public (vote-on-incident (incident-id uint) (vote bool))
+    (match (map-get? incidents incident-id)
+        incident-data (begin
+            (asserts! (is-ranger-verified tx-sender) ERR_UNAUTHORIZED)
+            (asserts! (not (get verified incident-data)) ERR_ALREADY_VERIFIED)
+            (match (map-get? incident-votes {incident-id: incident-id, ranger: tx-sender})
+                existing-vote ERR_ALREADY_VOTED
+                (let ((current-count (default-to {positive-votes: u0, total-votes: u0} (map-get? incident-vote-counts incident-id)))
+                      (new-positive (if vote (+ (get positive-votes current-count) u1) (get positive-votes current-count)))
+                      (new-total (+ (get total-votes current-count) u1)))
+                    (map-set incident-votes {incident-id: incident-id, ranger: tx-sender} {
+                        vote: vote,
+                        timestamp: stacks-block-height
+                    })
+                    (map-set incident-vote-counts incident-id {
+                        positive-votes: new-positive,
+                        total-votes: new-total
+                    })
+                    (ok true)
+                )
+            )
+        )
+        ERR_INCIDENT_NOT_FOUND
+    )
+)
+
+(define-read-only (get-positive-vote-count (incident-id uint))
+    (get positive-votes (default-to {positive-votes: u0, total-votes: u0} (map-get? incident-vote-counts incident-id)))
+)
+
+(define-public (finalize-incident-votes (incident-id uint) (reward-amount uint))
+    (match (map-get? incidents incident-id)
+        incident-data (begin
+            (asserts! (not (get verified incident-data)) ERR_ALREADY_VERIFIED)
+            (asserts! (>= (get-positive-vote-count incident-id) (var-get vote-threshold)) ERR_UNAUTHORIZED)
+            (asserts! (>= (var-get bounty-pool) reward-amount) ERR_INSUFFICIENT_FUNDS)
+            (map-set incidents incident-id (merge incident-data {
+                verified: true,
+                reward-amount: reward-amount
+            }))
+            (ok true)
+        )
+        ERR_INCIDENT_NOT_FOUND
     )
 )
