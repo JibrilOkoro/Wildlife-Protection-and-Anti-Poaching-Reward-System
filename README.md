@@ -17,12 +17,14 @@ This Clarity smart contract creates a decentralized system for:
 - **Animal Registry**: Track wildlife with digital IDs and health status
 - **Ranger Network**: Verified rangers can validate reports and manage animals
 - **Bounty Pool**: Community donations fund the reward system
+- **Ranger Staking**: Rangers can stake STX to earn additional rewards and build reputation
 
 ### 🔐 Security
 - Principal-based authentication
 - Ranger verification system
 - Incident validation requirements
 - Secure escrow for rewards
+- Ranger staking mechanism for enhanced trust
 
 ## 📋 Usage
 
@@ -62,6 +64,12 @@ This Clarity smart contract creates a decentralized system for:
 
 ;; Create specific bounty
 (contract-call? .wildlife-protection create-bounty 1 u2000000)
+
+;; Stake STX for additional rewards
+(contract-call? .wildlife-protection stake-for-rewards u1000000)
+
+;; Claim staking rewards
+(contract-call? .wildlife-protection claim-stake-rewards 1)
 ```
 
 ## 🗺️ Data Structures
@@ -104,6 +112,10 @@ This Clarity smart contract creates a decentralized system for:
 ;; Get statistics
 (contract-call? .wildlife-protection get-total-incidents)
 (contract-call? .wildlife-protection get-total-animals)
+(contract-call? .wildlife-protection get-total-stakes)
+
+;; Check ranger stake
+(contract-call? .wildlife-protection get-ranger-stake 'SP123...)
 ```
 
 ## 🎮 Development
@@ -143,6 +155,7 @@ clarinet deploy --network mainnet
 - **💎 Community Funded**: Donations directly support conservation
 - **🔒 Anonymous Safety**: Protect reporter identities
 - **📈 Reputation System**: Build trust through verified actions
+- **🔒 Staking Mechanism**: Rangers stake STX to demonstrate commitment and earn rewards
 
 ## 🚨 Error Codes
 
@@ -154,6 +167,8 @@ clarinet deploy --network mainnet
 - `u105`: ERR_ANIMAL_NOT_FOUND - Animal doesn't exist
 - `u106`: ERR_ALREADY_CLAIMED - Reward already claimed
 - `u107`: ERR_INVALID_LOCATION - GPS coordinates out of range
+- `u112`: ERR_INSUFFICIENT_STAKE - Stake amount too low
+- `u113`: ERR_STAKE_NOT_FOUND - Stake does not exist
 
 ## 🤝 Contributing
 

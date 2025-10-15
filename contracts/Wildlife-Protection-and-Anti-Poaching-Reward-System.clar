@@ -11,12 +11,15 @@
 (define-constant ERR_ALERT_EXPIRED (err u109))
 (define-constant ERR_ALREADY_ACKNOWLEDGED (err u110))
 (define-constant ERR_ALREADY_VOTED (err u111))
+(define-constant ERR_INSUFFICIENT_STAKE (err u112))
+(define-constant ERR_STAKE_NOT_FOUND (err u113))
 
 (define-data-var incident-counter uint u0)
 (define-data-var animal-counter uint u0)
 (define-data-var bounty-pool uint u0)
 (define-data-var alert-counter uint u0)
 (define-data-var vote-threshold uint u3)
+(define-data-var stake-counter uint u0)
 
 (define-map incidents 
     uint 
@@ -110,6 +113,25 @@
     {
         positive-votes: uint,
         total-votes: uint
+    }
+)
+
+(define-map ranger-stakes
+    principal
+    {
+        amount: uint,
+        stake-id: uint,
+        timestamp: uint,
+        active: bool
+    }
+)
+
+(define-map stake-rewards
+    uint
+    {
+        ranger: principal,
+        reward-amount: uint,
+        claimed: bool
     }
 )
 
@@ -415,6 +437,18 @@
     )
 )
 
+(define-read-only (get-ranger-stake (ranger principal))
+    (map-get? ranger-stakes ranger)
+)
+
+(define-read-only (get-stake-reward (stake-id uint))
+    (map-get? stake-rewards stake-id)
+)
+
+(define-read-only (get-total-stakes)
+    (var-get stake-counter)
+)
+
 (define-public (vote-on-incident (incident-id uint) (vote bool))
     (match (map-get? incidents incident-id)
         incident-data (begin
@@ -458,5 +492,58 @@
             (ok true)
         )
         ERR_INCIDENT_NOT_FOUND
+    )
+)
+
+(define-public (stake-for-rewards (amount uint))
+    (let ((stake-id (+ (var-get stake-counter) u1)))
+        (begin
+            (asserts! (is-ranger-verified tx-sender) ERR_UNAUTHORIZED)
+            (asserts! (> amount u0) ERR_INSUFFICIENT_STAKE)
+            (asserts! (>= (stx-get-balance tx-sender) amount) ERR_INSUFFICIENT_FUNDS)
+            (try! (stx-transfer? amount tx-sender (as-contract tx-sender)))
+            (map-set ranger-stakes tx-sender {
+                amount: amount,
+                stake-id: stake-id,
+                timestamp: stacks-block-height,
+                active: true
+            })
+            (var-set stake-counter stake-id)
+            (ok stake-id)
+        )
+    )
+)
+
+(define-public (unstake-rewards (stake-id uint))
+    (match (map-get? ranger-stakes tx-sender)
+        stake-data (begin
+            (asserts! (get active stake-data) ERR_STAKE_NOT_FOUND)
+            (asserts! (is-eq stake-id (get stake-id stake-data)) ERR_STAKE_NOT_FOUND)
+            (try! (as-contract (stx-transfer? (get amount stake-data) tx-sender tx-sender)))
+            (map-set ranger-stakes tx-sender (merge stake-data { active: false }))
+            (ok true)
+        )
+        ERR_STAKE_NOT_FOUND
+    )
+)
+
+(define-public (claim-stake-rewards (stake-id uint))
+    (match (map-get? ranger-stakes tx-sender)
+        stake-data (begin
+            (asserts! (get active stake-data) ERR_STAKE_NOT_FOUND)
+            (asserts! (is-eq stake-id (get stake-id stake-data)) ERR_STAKE_NOT_FOUND)
+            (let ((reward-amount (* (get amount stake-data) u1)))
+                (asserts! (>= (var-get bounty-pool) reward-amount) ERR_INSUFFICIENT_FUNDS)
+                (try! (as-contract (stx-transfer? reward-amount tx-sender tx-sender)))
+                (var-set bounty-pool (- (var-get bounty-pool) reward-amount))
+                (map-set stake-rewards stake-id {
+                    ranger: tx-sender,
+                    reward-amount: reward-amount,
+                    claimed: true
+                })
+                (ok reward-amount)
+            )
+        )
+        ERR_STAKE_NOT_FOUND
     )
 )
