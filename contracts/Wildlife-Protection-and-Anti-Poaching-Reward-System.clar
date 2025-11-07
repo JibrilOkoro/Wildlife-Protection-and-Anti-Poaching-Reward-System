@@ -135,6 +135,14 @@
     }
 )
 
+(define-map animal-sponsorships
+    {animal-id: uint, sponsor: principal}
+    {
+        amount: uint,
+        timestamp: uint
+    }
+)
+
 (define-public (register-ranger (name (string-ascii 100)))
     (begin
         (map-set rangers tx-sender {
@@ -445,6 +453,10 @@
     (map-get? stake-rewards stake-id)
 )
 
+(define-read-only (get-animal-sponsorship (animal-id uint) (sponsor principal))
+    (map-get? animal-sponsorships {animal-id: animal-id, sponsor: sponsor})
+)
+
 (define-read-only (get-total-stakes)
     (var-get stake-counter)
 )
@@ -545,5 +557,24 @@
             )
         )
         ERR_STAKE_NOT_FOUND
+    )
+)
+
+(define-public (sponsor-animal (animal-id uint) (amount uint))
+    (begin
+        (asserts! (> amount u0) ERR_INSUFFICIENT_FUNDS)
+        (asserts! (>= (stx-get-balance tx-sender) amount) ERR_INSUFFICIENT_FUNDS)
+        (match (map-get? animals animal-id)
+            animal-data (begin
+                (try! (stx-transfer? amount tx-sender (as-contract tx-sender)))
+                (var-set bounty-pool (+ (var-get bounty-pool) amount))
+                (map-set animal-sponsorships {animal-id: animal-id, sponsor: tx-sender} {
+                    amount: amount,
+                    timestamp: stacks-block-height
+                })
+                (ok amount)
+            )
+            ERR_ANIMAL_NOT_FOUND
+        )
     )
 )

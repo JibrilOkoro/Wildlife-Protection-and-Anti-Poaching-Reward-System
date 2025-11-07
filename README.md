@@ -18,6 +18,7 @@ This Clarity smart contract creates a decentralized system for:
 - **Ranger Network**: Verified rangers can validate reports and manage animals
 - **Bounty Pool**: Community donations fund the reward system
 - **Ranger Staking**: Rangers can stake STX to earn additional rewards and build reputation
+- **Animal Sponsorship**: Community members can sponsor specific animals, contributing to the bounty pool
 
 ### 🔐 Security
 - Principal-based authentication
@@ -70,6 +71,9 @@ This Clarity smart contract creates a decentralized system for:
 
 ;; Claim staking rewards
 (contract-call? .wildlife-protection claim-stake-rewards 1)
+
+;; Sponsor an animal
+(contract-call? .wildlife-protection sponsor-animal 1 u1000000)
 ```
 
 ## 🗺️ Data Structures
@@ -116,6 +120,9 @@ This Clarity smart contract creates a decentralized system for:
 
 ;; Check ranger stake
 (contract-call? .wildlife-protection get-ranger-stake 'SP123...)
+
+;; Get animal sponsorship details
+(contract-call? .wildlife-protection get-animal-sponsorship 1 'SP123...)
 ```
 
 ## 🎮 Development
