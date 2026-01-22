@@ -20,6 +20,10 @@ This Clarity smart contract creates a decentralized system for:
 - **Ranger Staking**: Rangers can stake STX to earn additional rewards and build reputation
 - **Animal Sponsorship**: Community members can sponsor specific animals, contributing to the bounty pool
 
+- **Conservation Grants**: Rangers can submit proposals for conservation projects funded from the bounty pool
+
+- **Ranger Certifications**: Verified rangers can apply for advanced certifications to enhance their expertise and reputation
+
 ### 🔐 Security
 - Principal-based authentication
 - Ranger verification system
@@ -164,6 +168,10 @@ clarinet deploy --network mainnet
 - **📈 Reputation System**: Build trust through verified actions
 - **🔒 Staking Mechanism**: Rangers stake STX to demonstrate commitment and earn rewards
 
+- **🏆 Proactive Conservation**: Grants enable long-term wildlife protection initiatives
+
+- **📜 Certification System**: Rangers can earn certifications to boost their reputation and unlock advanced features
+
 ## 🚨 Error Codes
 
 - `u100`: ERR_UNAUTHORIZED - Access denied
@@ -177,6 +185,10 @@ clarinet deploy --network mainnet
 - `u112`: ERR_INSUFFICIENT_STAKE - Stake amount too low
 - `u113`: ERR_STAKE_NOT_FOUND - Stake does not exist
 
+- `u114`: ERR_GRANT_NOT_FOUND - Grant does not exist
+
+- `u115`: ERR_CERTIFICATION_NOT_FOUND - Certification does not exist
+
 ## 🤝 Contributing
 
 1. Fork the repository
@@ -188,6 +200,84 @@ clarinet deploy --network mainnet
 ## 📄 License
 
 MIT License - Support wildlife conservation through open source! 🐾
+
+### 🏆 Conservation Grants
+
+- **Proactive Funding**: Rangers can apply for grants to fund conservation projects
+
+- **Community Impact**: Utilizes bounty pool funds for long-term wildlife protection
+
+- **Transparent Process**: Owner approval ensures responsible allocation
+
+#### Usage
+
+##### For Rangers
+
+```clarity
+;; Submit a conservation grant proposal
+(contract-call? .wildlife-protection submit-conservation-grant
+    "Habitat Restoration Project"
+    "Restoring degraded elephant habitats in protected areas"
+    u5000000)
+```
+
+##### For Contract Owner
+
+```clarity
+;; Approve a grant proposal
+(contract-call? .wildlife-protection approve-conservation-grant 1)
+
+;; Fund an approved grant
+(contract-call? .wildlife-protection fund-conservation-grant 1)
+
+##### For Rangers
+
+```clarity
+;; Apply for a certification
+(contract-call? .wildlife-protection apply-for-certification "Advanced Wildlife Tracking")
+```
+
+##### For Contract Owner
+
+```clarity
+;; Approve a certification application
+(contract-call? .wildlife-protection approve-certification 1)
+```
+```
+
+#### Data Structures
+
+### Conservation Grants
+
+- Ranger identity and project details
+
+- Requested funding amount
+
+- Approval and funding status
+
+- Submission timestamp
+
+### Ranger Certifications
+
+- Ranger identity and certification type
+
+- Approval status and timestamp
+
+#### Read-Only Functions
+
+```clarity
+;; Get grant details
+(contract-call? .wildlife-protection get-conservation-grant 1)
+
+;; Get total number of grants
+(contract-call? .wildlife-protection get-total-grants)
+
+;; Get certification details
+(contract-call? .wildlife-protection get-certification 1)
+
+;; Get total number of certifications
+(contract-call? .wildlife-protection get-total-certifications)
+```
 
 ---
 

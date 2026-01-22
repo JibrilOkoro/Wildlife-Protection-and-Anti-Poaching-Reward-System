@@ -20,6 +20,7 @@
 (define-data-var alert-counter uint u0)
 (define-data-var vote-threshold uint u3)
 (define-data-var stake-counter uint u0)
+(define-data-var grant-counter uint u0)
 
 (define-map incidents 
     uint 
@@ -142,6 +143,34 @@
         timestamp: uint
     }
 )
+
+(define-map conservation-grants
+    uint
+    {
+        ranger: principal,
+        project-title: (string-ascii 100),
+        description: (string-ascii 500),
+        requested-amount: uint,
+        approved: bool,
+        funded: bool,
+        timestamp: uint
+    }
+)
+
+(define-constant ERR_GRANT_NOT_FOUND (err u114))
+(define-constant ERR_CERTIFICATION_NOT_FOUND (err u115))
+
+(define-map ranger-certifications
+    uint
+    {
+        ranger: principal,
+        certification-type: (string-ascii 50),
+        approved: bool,
+        timestamp: uint
+    }
+)
+
+(define-data-var certification-counter uint u0)
 
 (define-public (register-ranger (name (string-ascii 100)))
     (begin
@@ -577,4 +606,49 @@
             ERR_ANIMAL_NOT_FOUND
         )
     )
+)
+(define-public (apply-for-certification (certification-type (string-ascii 50)))
+    (let ((cert-id (+ (var-get certification-counter) u1)))
+        (begin
+            (asserts! (is-ranger-verified tx-sender) ERR_UNAUTHORIZED)
+            (asserts! (> (len certification-type) u0) ERR_INVALID_INCIDENT)
+            (map-set ranger-certifications cert-id {
+                ranger: tx-sender,
+                certification-type: certification-type,
+                approved: false,
+                timestamp: stacks-block-height
+            })
+            (var-set certification-counter cert-id)
+            (ok cert-id)
+        )
+    )
+)
+
+(define-public (approve-certification (cert-id uint))
+    (match (map-get? ranger-certifications cert-id)
+        cert-data (begin
+            (asserts! (is-eq tx-sender CONTRACT_OWNER) ERR_UNAUTHORIZED)
+            (asserts! (not (get approved cert-data)) ERR_ALREADY_VERIFIED)
+            (map-set ranger-certifications cert-id (merge cert-data { approved: true }))
+            (unwrap-panic (update-ranger-stats (get ranger cert-data)))
+            (ok true)
+        )
+        ERR_CERTIFICATION_NOT_FOUND
+    )
+)
+
+(define-read-only (get-conservation-grant (grant-id uint))
+    (map-get? conservation-grants grant-id)
+)
+
+(define-read-only (get-total-grants)
+    (var-get grant-counter)
+)
+
+(define-read-only (get-certification (cert-id uint))
+    (map-get? ranger-certifications cert-id)
+)
+
+(define-read-only (get-total-certifications)
+    (var-get certification-counter)
 )
